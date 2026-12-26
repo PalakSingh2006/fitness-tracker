@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FitGram</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#f5f5f5;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{max-width:440px;margin:auto;padding:12px 14px calc(76px + env(safe-area-inset-bottom))}
+h1{font-size:26px;margin-bottom:12px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#stories{display:flex;gap:14px;overflow-x:auto;margin-bottom:12px;font-size:12px}
+#stories button{flex:none}
+.ring{width:68px;height:68px;border-radius:50%;padding:3px;background:#363636;margin:0 auto 6px}
+.ring span{display:grid;place-items:center;height:100%;border-radius:50%;background:#1c1c1c;border:3px solid #000;font-size:26px}
+.on .ring{background:linear-gradient(45deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)}
+#stage{position:relative;background:#121212;border-radius:16px;overflow:hidden;min-height:300px}
+video,canvas{width:100%;display:block;transform:scaleX(-1)}
+canvas{position:absolute;inset:0;height:100%}
+#msg{position:absolute;left:10px;bottom:10px;background:#000a;padding:6px 12px;border-radius:20px;font-size:13px}
+#score{font-size:44px;font-weight:800;margin:10px 0}
+.main{width:100%;padding:13px;border-radius:10px;background:#0095f6;font-weight:700}
+.post{background:#121212;border-radius:12px;padding:12px;margin-bottom:8px}
+.post small{display:block;color:#a8a8a8}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#000;border-top:1px solid #262626;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;padding:16px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>FitGram</h1>
+  <main id="home">
+    <div id="stories"></div>
+    <div id="stage"><video playsinline muted></video><canvas></canvas><div id="msg">Tap Start workout</div></div>
+    <div id="score"></div>
+    <button class="main" id="toggle">Start workout</button>
+  </main>
+  <main id="feed" hidden></main>
+</div>
+<nav><button id="homeBtn">Home</button><button id="actBtn">Activity</button><button id="resetBtn">Reset</button></nav>
+<script type="module">
+const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+// joints are left-side indices; the right side is index + 1
+const EX = {
+  "Push-ups": {icon:"💪", joints:[11,13,15,27]},
+  "Sit-ups":  {icon:"🔥", joints:[11,23,25]},
+  "Pull-ups": {icon:"🧗", joints:[11,13,15]},
+  "Plank":    {icon:"⏱️", joints:[11,23,27]},
+  "Squats":   {icon:"🏋️", joints:[23,25,27]},
+  "Curls":    {icon:"🦾", joints:[11,13,15]},
+  "Press":    {icon:"🙌", joints:[11,13,15]},
+  "Jacks":    {icon:"⭐", joints:[11,15,23,27], both:true}
+};
+const $ = s => document.querySelector(s);
+const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+let ex = "Push-ups", count = 0, stage = null, held = 0, last = 0;
+let pose, lib, stream, frame, busy = false, history = [];
+try { history = JSON.parse(localStorage.getItem("fitgram")) || []; } catch {}
+
+const angle = (a,b,c) => {
+  let d = Math.abs(Math.atan2(c.y-b.y,c.x-b.x) - Math.atan2(a.y-b.y,a.x-b.x)) * 180/Math.PI;
+  return d > 180 ? 360 - d : d;
+};
+const tilt = (a,b) => Math.atan2(Math.abs(b.y-a.y), Math.abs(b.x-a.x)) * 180/Math.PI;
+const show = () => $("#score").textContent = ex === "Plank" ? held.toFixed(1) + " s" : count + " reps";
+
+function save() {
+  const result = ex === "Plank" ? (held >= 1 && held.toFixed(1) + " s hold") : (count && count + " reps");
+  if (result) {
+    history.unshift({ex, result, when: new Date().toLocaleString()});
+    history = history.slice(0, 20);
+    try { localStorage.setItem("fitgram", JSON.stringify(history)); } catch {}
+  }
+  count = 0; held = 0; stage = null; show();
+}
+
+function update(p, dt) {
+  const [a,b,c,d] = p;
+  const ang = angle(a,b,c);
+  if (ex === "Plank") {
+    if (ang >= 160 && tilt(a,c) <= 35) held += dt;
+  } else if (ex === "Sit-ups") {
+    if (ang > 115) stage = "down";
+    else if (ang < 80 && stage === "down") { stage = "up"; count++; }
+  } else if (ex === "Pull-ups") {
+    if (c.y >= a.y) stage = null;
+    else if (ang > 150) stage = "hang";
+    else if (ang < 80 && stage === "hang") { stage = "top"; count++; }
+  } else if (ex === "Squats") {
+    if (ang > 160) { if (stage === "down") count++; stage = "up"; }
+    else if (ang < 100 && stage === "up") stage = "down";
+  } else if (ex === "Curls") {
+    if (ang > 150) stage = "down";
+    else if (ang < 50 && stage === "down") { stage = "up"; count++; }
+  } else if (ex === "Press") {
+    if (ang < 90 && c.y <= a.y + 20) stage = "down";
+    else if (ang > 155 && c.y < a.y && stage === "down") { stage = "up"; count++; }
+  } else if (ex === "Jacks") {
+    // p = left then right: shoulder, wrist, hip, ankle
+    const [ls,lw,,la, rs,rw,,ra] = p;
+    const spread = Math.abs(la.x - ra.x) / Math.abs(ls.x - rs.x);
+    if (lw.y < ls.y && rw.y < rs.y && spread > 1.5) stage = "open";
+    else if (lw.y > ls.y && rw.y > rs.y && spread < 1.2) { if (stage === "open") count++; stage = "closed"; }
+  } else {
+    if (tilt(a,d) > 45) stage = null;
+    else if (ang > 150) { if (stage === "down") count++; stage = "up"; }
+    else if (ang < 95 && stage === "up") stage = "down";
+  }
+}
+
+function loop(now) {
+  if (!stream) return;
+  if (video.readyState >= 2) {
+    const w = video.videoWidth, h = video.videoHeight;
+    if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+    const marks = pose.detectForVideo(video, now).landmarks[0];
+    ctx.clearRect(0,0,w,h);
+    const dt = Math.min((now - last)/1000, 0.5); last = now;
+    let points = null;
+    if (marks) {
+      const draw = new lib.DrawingUtils(ctx);
+      draw.drawConnectors(marks, lib.PoseLandmarker.POSE_CONNECTIONS, {color:"#fff", lineWidth:3});
+      draw.drawLandmarks(marks, {color:"#d62976", radius:4});
+      const sides = [0,1].map(s => EX[ex].joints.map(i => marks[i+s]));
+      const score = s => Math.min(...s.map(m => m.visibility));
+      const best = EX[ex].both ? sides.flat() : score(sides[0]) > score(sides[1]) ? sides[0] : sides[1];
+      // ignore joints that are guessed outside the picture
+      if (score(best) > 0.6 && best.every(m => m.x>0 && m.x<1 && m.y>0 && m.y<1))
+        points = best.map(m => ({x:m.x*w, y:m.y*h}));
+    }
+    if (points) update(points, dt); else stage = null;
+    $("#msg").textContent = points ? "Tracking" : "Move back so your body is in view";
+    show();
+  }
+  frame = requestAnimationFrame(loop);
+}
+
+async function start() {
+  busy = true; $("#msg").textContent = "Loading…";
+  try {
+    if (!pose) {
+      lib = await import(CDN + "/vision_bundle.mjs");
+      const files = await lib.FilesetResolver.forVisionTasks(CDN + "/wasm");
+      pose = await lib.PoseLandmarker.createFromOptions(files, {baseOptions:{modelAssetPath:MODEL}, runningMode:"VIDEO"});
+    }
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user", width:{ideal:1280}, height:{ideal:720}}});
+    video.srcObject = stream; await video.play();
+    $("#toggle").textContent = "Stop";
+    last = performance.now(); frame = requestAnimationFrame(loop);
+  } catch (e) {
+    stop(); $("#msg").textContent = "Couldn’t start. Allow camera access and check your internet.";
+  }
+  busy = false;
+}
+
+function stop() {
+  cancelAnimationFrame(frame);
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  $("#toggle").textContent = "Start workout"; $("#msg").textContent = "Tap Start workout";
+}
+
+function page(activity) {
+  $("#home").hidden = activity; $("#feed").hidden = !activity;
+  if (!activity) return;
+  stop(); save();
+  $("#feed").innerHTML = history.map(p => `<div class="post"><b>${p.ex} · ${p.result}</b><small>${p.when}</small></div>`).join("") || "<p>No workouts yet</p>";
+}
+
+for (const name in EX) {
+  const b = document.createElement("button");
+  b.innerHTML = `<div class="ring"><span>${EX[name].icon}</span></div>${name}`;
+  b.className = name === ex ? "on" : "";
+  b.onclick = () => {
+    save(); ex = name; show();
+    document.querySelectorAll("#stories button").forEach(x => x.classList.toggle("on", x === b));
+  };
+  $("#stories").append(b);
+}
+$("#toggle").onclick = () => { if (busy) return; stream ? stop() : start(); };
+$("#homeBtn").onclick = () => page(false);
+$("#actBtn").onclick = () => page(true);
+$("#resetBtn").onclick = () => { save(); page(false); };
+addEventListener("pagehide", save);
+show();
+</script>
+</body>
+</html>
