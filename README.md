@@ -38,7 +38,22 @@ cd fitness-tracker
 pip install -r requirements.txt
 python fitness_insta.py
 ```
+## Accuracy
+Tested on the web app by one person, comparing its results with manual measurements.
 
+| Exercise | Real reps | App count | Correct | Recall | Precision |
+|---|---|---|---|---|---|
+| Push-ups | | | | | |
+| Sit-ups | | | | | |
+| Pull-ups | | | | | |
+| Squats | | | | | |
+| Bicep curls | | | | | |
+| Shoulder press | | | | | |
+| Jumping jacks | | | | | |
+
+| Exercise | Stopwatch time (s) | App time (s) | Difference (s) |
+|---|---|---|---|
+| Plank | | | |
 ## Tech stack
 Python, OpenCV, MediaPipe, NumPy, Tkinter, Pillow, HTML, CSS, JavaScript
 
