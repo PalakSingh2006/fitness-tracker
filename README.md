@@ -1,59 +1,49 @@
-# AI Fitness Rep Counter
+# FitGram: AI Fitness Rep Counter
 
-Real-time exercise tracking using pose estimation — counts situps and times
-plank holds using nothing but your webcam.
+Real-time exercise tracking with MediaPipe pose estimation. It counts reps and times planks using just a webcam.
+
+**Live demo:** https://scintillating-meringue-35248f.netlify.app
+
+## Features
+- Live pose skeleton and rep counting
+- Plank hold timer
+- Instagram-inspired interface
+- Workout activity history
+- Web app and Python desktop app
+
+## Exercises
+| Exercise | Web | Desktop GUI |
+|---|:-:|:-:|
+| Push-ups | ✅ | ✅ |
+| Sit-ups | ✅ | ✅ |
+| Pull-ups | ✅ | ✅ |
+| Plank | ✅ | ✅ |
+| Squats | ✅ | ❌ |
+| Bicep curls | ✅ | ❌ |
+| Shoulder press | ✅ | ❌ |
+| Jumping jacks | ✅ | ❌ |
 
 ## How it works
+MediaPipe detects body landmarks in each video frame. Joint angles and positions are then used to recognise each stage of a movement and count a rep.
 
-1. **Pose estimation** — MediaPipe's Pose model detects 33 body keypoints
-   per frame (shoulders, hips, knees, ankles, etc.) from the webcam feed.
-2. **Angle geometry** — For each exercise, the app computes the angle formed
-   by three key joints (e.g., shoulder-hip-knee for situps) using vector math.
-3. **State machine** — A simple "up/down" or "in-position/out-of-position"
-   state machine tracks transitions to count reps or accumulate hold time.
-4. **Live feedback** — Overlays rep count / hold time and form feedback
-   directly on the video feed.
+## Run the web app
+Open the live demo, choose an exercise, click **Start workout** and allow camera access.
 
-## Setup
+## Run the desktop app
+Requires Python 3.9 to 3.12.
 
 ```bash
+git clone https://github.com/PalakSingh2006/fitness-tracker.git
+cd fitness-tracker
 pip install -r requirements.txt
+python fitness_insta.py
 ```
-
-## Run
-
-```bash
-# Situp rep counter
-python fitness_tracker.py --exercise situp
-
-# Plank hold timer
-python fitness_tracker.py --exercise plank
-```
-
-Press `q` to quit. Needs a webcam.
-
-## Extending this project (good next steps for your resume story)
-
-- **Add more exercises**: pushups (elbow angle), squats (knee angle),
-  pilates poses — same pattern, different joint triplet + thresholds.
-- **Add an ML classifier**: instead of hand-tuned angle thresholds, collect
-  labeled keypoint sequences and train a small model (Random Forest or a
-  1D CNN/LSTM over keypoint sequences) to classify exercise type and rep
-  phase automatically. This turns it from "geometry project" into a proper
-  ML project with a trained model.
-- **Mobile deployment**: convert to TensorFlow Lite / MediaPipe Tasks API
-  for an on-device mobile version.
-- **Form correction detail**: track more joint angles simultaneously (e.g.,
-  neck alignment, knee angle) to give more specific corrective feedback.
 
 ## Tech stack
+Python, OpenCV, MediaPipe, NumPy, Tkinter, Pillow, HTML, CSS, JavaScript
 
-- **MediaPipe Pose** — real-time pose landmark detection
-- **OpenCV** — video capture and rendering
-- **NumPy** — angle/vector math
+## Limitations
+Counting depends on lighting, camera angle and how much of your body is visible. It does not replace advice from a fitness trainer.
 
-## Resume bullet
-
-> Built a real-time exercise tracker using MediaPipe pose estimation and
-> joint-angle geometry to count reps and hold-times for situps and planks,
-> with live form-correction feedback (Python, OpenCV, NumPy)
+## Author
+Palak Yadav
